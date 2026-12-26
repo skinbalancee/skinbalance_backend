@@ -1,5 +1,14 @@
 # SkinBalance Backend
 
+## Anggota Kelompok
+
+| No | Nama | NIM |
+|----|------|-----|
+| 1 | Siti Triyanah | 24090098 |
+| 2 | Happy Citra Lestarii | 24090103 |
+| 3 | Maulidya Aulia | 24090126 |
+| 4 | Alfian Faros A | 24090135 |
+
 REST API untuk aplikasi mobile **SkinBalance** (Flutter): akun pengguna, riwayat scan wajah, rekomendasi produk
 skincare, bahan aktif, pengingat, catatan tidur/makan/air, dan chatbot.
 
