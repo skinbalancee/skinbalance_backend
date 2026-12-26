@@ -15,3 +15,5 @@
 ml-service/.venv/ 
 .venv/ 
 node_modules/ 
+__pycache__/ 
+*.pyc 

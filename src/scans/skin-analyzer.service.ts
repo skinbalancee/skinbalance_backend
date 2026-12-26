@@ -1,4 +1,10 @@
-import { BadGatewayException, BadRequestException, Injectable, Logger } from '@nestjs/common';
+import {
+  BadGatewayException,
+  BadRequestException,
+  Injectable,
+  Logger,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { readFile } from 'node:fs/promises';
 import {
@@ -23,15 +29,15 @@ const MOCK_SAMPLES: { skinType: SkinType; problems: SkinProblem[] }[] = [
 ];
 
 /**
- * TITIK SAMBUNG MODEL SCAN.
+- TITIK SAMBUNG MODEL SCAN.
  *
- * - ML_SCAN_URL kosong  -> hasil contoh (mock), cukup untuk menjalankan seluruh alur aplikasi.
- * - ML_SCAN_URL terisi  -> foto dikirim ke layanan model Anda:
- *       POST {ML_SCAN_URL}   multipart/form-data, field "image" (file)
- *       (opsional) header Authorization: Bearer {ML_SCAN_TOKEN}
- *   dan layanan itu menjawab JSON:
- *       { "skin_type": "Berminyak", "problems": ["Berjerawat", "Pori besar"] }
- *   Nama jenis kulit/masalah boleh berupa label tampilan ("Berjerawat") atau kunci model ("jerawat").
+- - ML_SCAN_URL kosong  -> hasil contoh (mock), cukup untuk menjalankan seluruh alur aplikasi.
+- - ML_SCAN_URL terisi  -> foto dikirim ke layanan model Anda:
+-       POST {ML_SCAN_URL}   multipart/form-data, field "image" (file)
+-       (opsional) header Authorization: Bearer {ML_SCAN_TOKEN}
+-   dan layanan itu menjawab JSON:
+-       { "skin_type": "Berminyak", "problems": ["Berjerawat", "Pori besar"] }
+-   Nama jenis kulit/masalah boleh berupa label tampilan ("Berjerawat") atau kunci model ("jerawat").
  */
 @Injectable()
 export class SkinAnalyzerService {
@@ -71,12 +77,19 @@ export class SkinAnalyzerService {
         signal: AbortSignal.timeout(timeoutMs),
       });
       if (!res.ok) {
+        if (res.status === 422) {
+          const errBody = (await res.json().catch(() => ({}))) as { detail?: string };
+          const message = errBody?.detail ?? 'Wajah tidak terdeteksi.';
+          throw new UnprocessableEntityException(message);
+        }
         this.logger.error(`Layanan model menjawab ${res.status}`);
         throw new BadGatewayException('Layanan analisis kulit sedang bermasalah. Coba lagi nanti.');
       }
       body = (await res.json()) as Record<string, unknown>;
     } catch (e) {
-      if (e instanceof BadGatewayException) throw e;
+      if (e instanceof BadGatewayException || e instanceof UnprocessableEntityException) {
+        throw e;
+      }
       this.logger.error(`Gagal menghubungi layanan model: ${(e as Error).message}`);
       throw new BadGatewayException('Layanan analisis kulit tidak dapat dihubungi. Coba lagi nanti.');
     }

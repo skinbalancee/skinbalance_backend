@@ -5,8 +5,8 @@ Backend NestJS memanggil: POST /predict  (multipart, field "image")
 Balasan: {"skin_type": "Berminyak", "problems": ["Berjerawat"], "confidence": 0.93, ...}
 
 Praproses HARUS sama dengan saat training (lihat notebook), semuanya ada di skin_layers.process_image:
-  - jenis kulit  : model A (RGB 3 channel), crop pipi
-  - masalah kulit: model B (RGB + peta melanin + peta hemoglobin = 5 channel), TANPA crop
+- jenis kulit  : model A (RGB 3 channel), crop pipi
+- masalah kulit: model B (RGB + peta melanin + peta hemoglobin = 5 channel), TANPA crop
 Keduanya dibagi 255 sebelum masuk model.
 """
 import os
@@ -14,6 +14,7 @@ from pathlib import Path
 
 os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
 
+import cv2
 import numpy as np
 import tensorflow as tf
 from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
@@ -27,6 +28,29 @@ CROP_PATH = Path(os.getenv("CROP_PATH", BASE / "models" / "crop_pipi.txt"))
 TOKEN = os.getenv("ML_SCAN_TOKEN", "")          # kosong = tanpa token
 MAX_BYTES = int(os.getenv("MAX_UPLOAD_MB", "8")) * 1024 * 1024
 MIN_CONFIDENCE = float(os.getenv("MIN_CONFIDENCE", "0.60"))
+
+# Deteksi wajah agar benda non-wajah (lampu, tembok, dll.) langsung ditolak
+FACE_CASCADE = cv2.CascadeClassifier(
+    cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+)
+MIN_SKIN_AREA_RATIO = float(os.getenv("MIN_SKIN_AREA_RATIO", "0.05"))
+
+
+def has_face(image_bytes: bytes) -> bool:
+    """Mengembalikan True jika ditemukan minimal satu wajah pada gambar."""
+    arr = np.frombuffer(image_bytes, dtype=np.uint8)
+    img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+    if img is None:
+        return False
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    faces = FACE_CASCADE.detectMultiScale(
+        gray,
+        scaleFactor=1.1,
+        minNeighbors=5,
+        minSize=(80, 80),
+    )
+    return len(faces) > 0
+
 
 # Model masalah kulit (opsional: bila file tidak ada, "problems" dikembalikan kosong)
 MASALAH_MODEL_PATH = Path(os.getenv("MASALAH_MODEL_PATH", BASE / "models" / "mobilenet_B_masalah.keras"))
@@ -63,7 +87,7 @@ def label_masalah(key: str) -> str:
     return k[:1].upper() + k[1:]
 
 
-app = FastAPI(title="SkinBalance ML", version="1.1")
+app = FastAPI(title="SkinBalance ML", version="1.2")
 
 
 def cek_token(authorization: str | None = Header(default=None)):
@@ -82,13 +106,28 @@ async def predict(image: UploadFile = File(...)):
     data = await image.read()
     if not data or len(data) > MAX_BYTES:
         raise HTTPException(status_code=413, detail="Ukuran foto tidak valid")
+
+    # 1. Tolak langsung jika tidak ada wajah terdeteksi
+    if not has_face(data):
+        raise HTTPException(
+            status_code=422,
+            detail="Wajah tidak terdeteksi.",
+        )
+
     o = sl.process_image(data, crop=CROP_PIPI)
     if o is None:
         raise HTTPException(status_code=422, detail="Gambar tidak bisa dibaca")
+
+    kulit = float((o["mask"] > 0).mean())
+    if kulit < MIN_SKIN_AREA_RATIO:
+        raise HTTPException(
+            status_code=422,
+            detail="Wajah tidak terdeteksi.",
+        )
+
     x = o["rgb_u8"][None].astype("float32") / 255.0
     p = MODEL.predict(x, verbose=0)[0]
     i = int(np.argmax(p))
-    kulit = float((o["mask"] > 0).mean())
 
     problems: list[str] = []
     prob_detail: dict[str, float] = {}
@@ -104,7 +143,8 @@ async def predict(image: UploadFile = File(...)):
 
     return {
         "skin_type": KELAS[i].capitalize(),
-        "problems": problems,        "confidence": round(float(p[i]), 4),
+        "problems": problems,
+        "confidence": round(float(p[i]), 4),
         "low_confidence": bool(p[i] < MIN_CONFIDENCE),
         "face_cropped": bool(o["cropped"]),
         "skin_area_ratio": round(kulit, 3),
