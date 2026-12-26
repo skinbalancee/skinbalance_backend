@@ -17,3 +17,5 @@ ml-service/.venv/
 node_modules/ 
 __pycache__/ 
 *.pyc 
+chatbot-service/.env
+.pytest_cache/

@@ -3,26 +3,44 @@ import { IngredientsService } from '../ingredients/ingredients.service.js';
 import { chatbotReply } from '../knowledge/chatbot-rules.js';
 import { selectIngredients } from '../knowledge/select-ingredients.js';
 import { ScansService } from '../scans/scans.service.js';
+import { modelKey } from '../knowledge/skin-labels.js';
+import { ChatbotClientService } from './chatbot-client.service.js';
 
-/** Titik sambung model percakapan: ganti pemanggilan chatbotReply() bila model NLP sudah ada. */
+/** Jawaban dari chatbot-service; bila tidak aktif atau gagal, memakai chatbotReply() berbasis aturan. */
 @Injectable()
 export class ChatbotService {
   constructor(
     private readonly scans: ScansService,
     private readonly ingredients: IngredientsService,
+    private readonly client: ChatbotClientService,
   ) {}
 
   async reply(userId: string, message: string) {
-    const [latest, knowledge] = await Promise.all([
-      this.scans.latestEntity(userId),
-      this.ingredients.loadKnowledge(),
-    ]);
+    const latest = await this.scans.latestEntity(userId);
+    const answer = await this.client.ask(
+      userId,
+      message,
+      latest
+        ? {
+            scan_id: latest.id,
+            jenis_kulit: latest.skinType.toLowerCase(),
+            masalah: latest.problems.map((p) => ({ label: modelKey(p) })),
+          }
+        : null,
+    );
+    if (answer) return { ...answer, source: 'ai' as const };
+
+    const knowledge = await this.ingredients.loadKnowledge();
     const text = chatbotReply({
       message,
       latestScan: latest ? { skinType: latest.skinType, problems: latest.problems, date: latest.createdAt } : null,
       allIngredients: knowledge.all,
       pick: (skinType, problems) => selectIngredients(knowledge.targets, knowledge.all, skinType, problems),
     });
-    return { reply: text };
+    return { reply: text, needsDoctor: false, disclaimer: '', source: 'rules' as const };
+  }
+
+  async forget(userId: string) {
+    return { deleted: await this.client.forget(userId) };
   }
 }

@@ -95,3 +95,17 @@ pertamanya, `.env` dan folder `uploads/` masuk `.gitignore`.
 Belum (perlu sebelum dipakai publik): pembatasan laju request (rate limit), login Google sungguhan (di aplikasi
 saat ini hanya pemilih akun tiruan), reset kata sandi, HTTPS (pasang di depan, mis. reverse proxy), dan
 penyimpanan foto di luar disk server bila aplikasi dijalankan di banyak server.
+
+## Chatbot AI (chatbot-service)
+`POST /chatbot` meneruskan pertanyaan + scan terakhir ke layanan Python di `chatbot-service/`.
+Bila `CHATBOT_URL` kosong atau layanan mati, backend memakai jawaban berbasis aturan.
+
+```
+cd chatbot-service
+python -m venv .venv
+.venv\Scripts\activate          # Windows   (Linux/Mac: source .venv/bin/activate)
+pip install -r requirements.txt
+copy .env.example .env           # isi GEMINI_API_KEY dan APP_API_KEY
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8002
+```
+Lalu di `.env` backend: `CHATBOT_URL=http://127.0.0.1:8002` dan `CHATBOT_API_KEY` (sama dengan `APP_API_KEY`).

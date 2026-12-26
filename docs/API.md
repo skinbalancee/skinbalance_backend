@@ -43,7 +43,8 @@ Semua id berupa UUID.
 | `PUT /sleep-logs` `{date?, hours, quality}`, `GET /sleep-logs?days=7` | Catatan tidur + rata-rata | `sleep_pattern_screen.dart` |
 | `POST /diet-logs` `{mealTime, note, date?}`, `GET /diet-logs?date=`, `DELETE /diet-logs/:id` | Catatan makan | `diet_pattern_screen.dart` |
 | `GET /water?date=`, `PUT /water` `{glasses, date?}` | Air putih (0-12 gelas, 250 ml) | `diet_pattern_screen.dart`, `home_screen.dart` |
-| `POST /chatbot` `{message}` | Jawaban chatbot | `chatbot_screen.dart` |
+| `POST /chatbot` `{message}` | Jawaban chatbot: `{reply, needsDoctor, disclaimer, source}` (`source`: `ai` atau `rules`) | `chatbot_screen.dart` |
+| `DELETE /chatbot/session` | Hapus riwayat percakapan `{deleted}` | logout |
 
 Nilai yang diterima:
 - Jenis kulit: `Berminyak`, `Kering`, `Normal`, `Sensitif` (huruf besar-kecil bebas).
