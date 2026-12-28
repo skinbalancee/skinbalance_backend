@@ -32,7 +32,7 @@ def create_app(llm: Optional[BaseLLM] = None, settings: Optional[Settings] = Non
         llm = buat_llm(settings)
     agen = Agen(llm, retriever, sumber, max_steps=settings.max_steps)
     agen_terbatas = Agen(None, retriever, sumber, max_steps=settings.max_steps)   # tanpa LLM (biaya nol)
-    store = SessionStore(settings.session_ttl_min, settings.max_sessions)
+    store = SessionStore()
     limiter_menit = RateLimiter(settings.rate_limit_per_min, 60)
     limiter_hari = RateLimiter(settings.rate_limit_per_day, 86400)
     batas_llm = BatasHarian(settings.daily_llm_cap)
@@ -58,7 +58,7 @@ def create_app(llm: Optional[BaseLLM] = None, settings: Optional[Settings] = Non
                 return bagian[-hops]
         return langsung
 
-    def proses(request: Request, session_id: Optional[str], pesan: str, scan) -> ChatResponse:
+    def proses(request: Request, session_id: Optional[str], pesan: str, scan, user_id: Optional[str]) -> ChatResponse:
         # Batas dihitung per IP (bukan per sesi) dan SEBELUM sesi dibuat, supaya mengganti session_id tidak melewatinya.
         ip = klien_ip(request)
         if not limiter_menit.izinkan(ip):
@@ -67,12 +67,13 @@ def create_app(llm: Optional[BaseLLM] = None, settings: Optional[Settings] = Non
         if not limiter_hari.izinkan(ip):
             raise HTTPException(status_code=429, detail="Batas pemakaian harian tercapai, coba lagi besok.",
                                 headers={"Retry-After": "3600"})
-        sesi = store.ambil(session_id)
+        sesi = store.ambil(session_id, user_id)
         if scan is not None:
             sesi.scan = scan
         # Bila jatah LLM hari ini habis, tetap menjawab dari data (mode terbatas) agar biaya tidak membengkak.
         pakai = agen if (llm is None or batas_llm.ambil()) else agen_terbatas
         hasil = pakai.jalankan(sesi, pesan)
+        store.simpan(sesi, pesan, hasil.jawaban)
         # log tanpa isi pesan dan tanpa data scan
         log.info("chat sesi=%s mode=%s alat=%s dokter=%s", sesi.id[:6], hasil.mode, hasil.alat, hasil.perlu_dokter)
         return ChatResponse(
@@ -94,19 +95,32 @@ def create_app(llm: Optional[BaseLLM] = None, settings: Optional[Settings] = Non
     @app.post("/chat", response_model=ChatResponse)
     def chat(req: ChatRequest, request: Request, x_api_key: Optional[str] = Header(default=None)):
         cek_auth(x_api_key)
-        return proses(request, req.session_id, req.message, req.scan)
+        return proses(request, req.session_id, req.message, req.scan, req.user_id)
 
     @app.post("/scan/ringkasan", response_model=ChatResponse)
     def ringkasan_scan(req: ScanRequest, request: Request, x_api_key: Optional[str] = Header(default=None)):
         """Dipanggil aplikasi tepat setelah scan: chatbot langsung menjelaskan hasilnya."""
         cek_auth(x_api_key)
-        return proses(request, req.session_id, PESAN_RINGKASAN, req.scan)
+        return proses(request, req.session_id, PESAN_RINGKASAN, req.scan, req.user_id)
+
+    @app.get("/rooms")
+    def daftar_room(user_id: str, x_api_key: Optional[str] = Header(default=None)):
+        cek_auth(x_api_key)
+        return {"rooms": store.daftar_room(user_id)}
+
+    @app.get("/rooms/{session_id}/pesan")
+    def isi_room(session_id: str, user_id: Optional[str] = None, x_api_key: Optional[str] = Header(default=None)):
+        cek_auth(x_api_key)
+        pesan = store.pesan(session_id, user_id)
+        if pesan is None:
+            raise HTTPException(status_code=404, detail="Room tidak ditemukan")
+        return {"session_id": session_id, "pesan": pesan}
 
     @app.delete("/sesi/{session_id}")
-    def hapus_sesi(session_id: str, x_api_key: Optional[str] = Header(default=None)):
-        """Hapus profil, hasil scan, dan riwayat sesi (mis. saat pengguna logout atau meminta data dihapus)."""
+    def hapus_sesi(session_id: str, user_id: Optional[str] = None, x_api_key: Optional[str] = Header(default=None)):
+        """Hapus satu room beserta profil, hasil scan, dan riwayatnya."""
         cek_auth(x_api_key)
-        return {"dihapus": store.hapus(session_id)}
+        return {"dihapus": store.hapus(session_id, user_id)}
 
     return app
 

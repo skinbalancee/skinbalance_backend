@@ -1,27 +1,25 @@
 from __future__ import annotations
 
-import json
 import logging
 from pathlib import Path
 from typing import Dict, List, Tuple
+
+from . import db
 
 log = logging.getLogger("skinbalance.dataset")
 
 
 def muat_sumber(data_dir: Path) -> Dict[int, dict]:
-    with open(Path(data_dir) / "sources.json", encoding="utf-8") as f:
-        return {int(s["id"]): s for s in json.load(f)}
+    return {int(s["id"]): s for s in db.baris("sources.json", data_dir)}
 
 
 def muat_passages(data_dir: Path, sumber: Dict[int, dict]) -> Tuple[List[dict], str]:
     """Muat dataset penuh (hasil scraping) bila ada; kalau tidak, pakai ringkasan cadangan."""
     data_dir = Path(data_dir)
-    berkas = data_dir / "dataset_skinbalance.json"
     passages: List[dict] = []
 
-    if berkas.exists():
-        with open(berkas, encoding="utf-8") as f:
-            records = json.load(f)
+    if db.ada("dataset_skinbalance.json", data_dir):
+        records = db.baris("dataset_skinbalance.json", data_dir)
         for r in records:
             sid = int(r.get("sumber_id", r.get("id")))
             meta = sumber.get(sid, {})
@@ -40,10 +38,8 @@ def muat_passages(data_dir: Path, sumber: Dict[int, dict]) -> Tuple[List[dict], 
         mode = "dataset"
         log.info("Dataset penuh dimuat: %d passage", len(passages))
     else:
-        with open(data_dir / "fallback.json", encoding="utf-8") as f:
-            fb = json.load(f)
-        for k, teks in fb.items():
-            sid = int(k)
+        for r in db.baris("fallback.json", data_dir):
+            sid, teks = int(r["id"]), r["teks"]
             meta = sumber[sid]
             passages.append({"id": sid, **{x: meta[x] for x in ("topik", "sumber", "judul", "url", "penulis_tanggal")},
                              "teks": teks})

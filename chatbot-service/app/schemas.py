@@ -21,12 +21,14 @@ class ScanResult(BaseModel):
 
 class ChatRequest(BaseModel):
     session_id: Optional[str] = None
+    user_id: Optional[str] = Field(default=None, max_length=64)
     message: str = Field(min_length=1, max_length=1000)
     scan: Optional[ScanResult] = None
 
 
 class ScanRequest(BaseModel):
     session_id: Optional[str] = None
+    user_id: Optional[str] = Field(default=None, max_length=64)
     scan: ScanResult
 
 

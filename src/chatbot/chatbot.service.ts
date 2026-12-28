@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { IngredientsService } from '../ingredients/ingredients.service.js';
 import { chatbotReply } from '../knowledge/chatbot-rules.js';
 import { selectIngredients } from '../knowledge/select-ingredients.js';
@@ -38,6 +38,12 @@ export class ChatbotService {
       pick: (skinType, problems) => selectIngredients(knowledge.targets, knowledge.all, skinType, problems),
     });
     return { reply: text, needsDoctor: false, disclaimer: '', source: 'rules' as const };
+  }
+
+  async history(userId: string) {
+    const messages = await this.client.history(userId);
+    if (!messages) throw new ServiceUnavailableException('Riwayat chat belum bisa diambil. Coba lagi nanti.');
+    return { messages };
   }
 
   async forget(userId: string) {

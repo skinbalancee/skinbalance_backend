@@ -1,7 +1,13 @@
 import json
+import os
+import tempfile
 from dataclasses import replace
 
 import pytest
+
+# tes memakai database sementara, bukan database asli
+os.environ["DATABASE_URL"] = os.getenv("TES_DATABASE_URL", "")
+os.environ["DB_PATH"] = os.path.join(tempfile.mkdtemp(), "tes.db")
 
 from app.agent import Agen
 from app.config import Settings

@@ -1,7 +1,6 @@
 """Memahami pertanyaan (topik, polaritas, masalah kulit, lanjutan) dan menyusun jawaban dari CSV."""
 from __future__ import annotations
 
-import csv
 import json
 import re
 import weakref
@@ -9,6 +8,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 
 from .bahan import RETINOID, cari_bahan
+from . import db
 from .produk import cari_produk, muat_produk
 from .scan_mapping import petakan
 from .tools import Konteks, alat_cek_bahan, deteksi_tanda_bahaya
@@ -160,10 +160,11 @@ def _gabung_unik(lama: List[str], baru: List[str]) -> List[str]:
 class Pengetahuan:
     def __init__(self, data_dir: Path = DATA):
         self.data_dir = Path(data_dir)
-        self.baris: List[dict] = []
-        for nama in BERKAS:
-            with open(self.data_dir / nama, encoding="utf-8-sig", newline="") as f:
-                self.baris += list(csv.DictReader(f))
+
+    @property
+    def baris(self) -> List[dict]:
+        """Dibaca dari database setiap kali dipakai, tidak disimpan di objek."""
+        return [b for nama in BERKAS for b in db.baris(nama, self.data_dir)]
 
     def ambil(self, kategori: str, concern: str = "umum", jenis: str = "semua", **syarat) -> List[dict]:
         return [
@@ -188,13 +189,9 @@ def _ambil_satu(p: Pengetahuan, kategori: str, concern: str = "umum", jenis: str
 
 def _muat_sumber(data_dir: Path = DATA) -> List[dict]:
     """Muat sources.json secara defensif (mendukung bentuk list maupun dict)."""
-    jalur = Path(data_dir) / "sources.json"
-    if not jalur.exists():
+    if not db.ada("sources.json", data_dir):
         return []
-    try:
-        raw = json.loads(jalur.read_text(encoding="utf-8-sig"))
-    except (OSError, json.JSONDecodeError):
-        return []
+    raw = db.baris("sources.json", data_dir)
 
     items: List[dict] = []
     if isinstance(raw, list):
@@ -1185,8 +1182,7 @@ def jawab_umum(t: str, data_dir: Path = DATA) -> Optional[str]:
         t,
     ):
         return None
-    with open(Path(data_dir) / "tanya_jawab.csv", encoding="utf-8-sig", newline="") as f:
-        cocok = [b["jawaban"] for b in csv.DictReader(f) if cari(b["pola"], t)]
+    cocok = [b["jawaban"] for b in db.baris("tanya_jawab.csv", data_dir) if cari(b["pola"], t)]
     return bersihkan("\n\n".join(cocok[:3])) or None
 
 
