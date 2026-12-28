@@ -8,6 +8,12 @@ export interface ChatbotAnswer {
   disclaimer: string;
 }
 
+export interface ChatbotMessage {
+  message: string;
+  reply: string;
+  createdAt: string;
+}
+
 export interface ChatbotScanPayload {
   scan_id: string;
   jenis_kulit: string;
@@ -35,6 +41,7 @@ export class ChatbotClientService {
     try {
       const res = await this.request('/chat', 'POST', sessionId, {
         session_id: sessionId,
+        user_id: sessionId,
         message,
         ...(scan ? { scan } : {}),
       });
@@ -62,12 +69,32 @@ export class ChatbotClientService {
     }
   }
 
+  /** Riwayat percakapan user. null = chatbot-service tidak bisa dihubungi. */
+  async history(userId: string): Promise<ChatbotMessage[] | null> {
+    if (!this.enabled) return null;
+    const sessionId = this.sessionId(userId);
+    try {
+      const res = await this.request(`/rooms/${sessionId}/pesan?user_id=${sessionId}`, 'GET', sessionId);
+      if (res.status === 404) return []; // belum pernah chat
+      if (!res.ok) return null;
+      const body = (await res.json()) as { pesan?: { pertanyaan: string; jawaban: string; waktu: number }[] };
+      return (body.pesan ?? []).map((p) => ({
+        message: p.pertanyaan,
+        reply: p.jawaban,
+        createdAt: new Date(p.waktu * 1000).toISOString(),
+      }));
+    } catch (e) {
+      this.logger.error(`Gagal mengambil riwayat chatbot: ${(e as Error).message}`);
+      return null;
+    }
+  }
+
   /** Hapus profil, scan, dan riwayat percakapan user di chatbot-service. */
   async forget(userId: string): Promise<boolean> {
     if (!this.enabled) return false;
     const sessionId = this.sessionId(userId);
     try {
-      const res = await this.request(`/sesi/${sessionId}`, 'DELETE', sessionId);
+      const res = await this.request(`/sesi/${sessionId}?user_id=${sessionId}`, 'DELETE', sessionId);
       if (!res.ok) return false;
       return ((await res.json()) as { dihapus?: boolean }).dihapus === true;
     } catch (e) {

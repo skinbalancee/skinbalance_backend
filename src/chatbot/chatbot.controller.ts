@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, HttpCode, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Post } from '@nestjs/common';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import type { AuthUser } from '../common/decorators/current-user.decorator.js';
 import { ChatbotService } from './chatbot.service.js';
@@ -15,7 +15,13 @@ export class ChatbotController {
     return this.chatbot.reply(user.id, dto.message);
   }
 
-  /** Hapus riwayat percakapan (mis. saat logout). */
+  /** Riwayat percakapan, dipanggil saat halaman chat dibuka. */
+  @Get('history')
+  history(@CurrentUser() user: AuthUser) {
+    return this.chatbot.history(user.id);
+  }
+
+  /** Hapus riwayat percakapan secara permanen. Hanya bila user memintanya, BUKAN saat logout. */
   @Delete('session')
   forget(@CurrentUser() user: AuthUser) {
     return this.chatbot.forget(user.id);

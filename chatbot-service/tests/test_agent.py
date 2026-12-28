@@ -118,3 +118,9 @@ def test_kenapa_memakai_data_sebelumnya(buat_agen, sesi):
     assert agen.jalankan(sesi, "kenapa?").jawaban == "dua"
     assert "belum punya info" in agen.jalankan(sesi, "obat buat stretch mark apa?").jawaban
     assert "belum punya info" in agen.jalankan(sesi, "kenapa?").jawaban
+
+
+def test_salah_ketik_retinol_saat_hamil(buat_agen, sesi):
+    jawaban = buat_agen(None).jalankan(sesi, "saya sedang hamil apakah pakai retimol aman?").jawaban
+    assert "belum punya info" not in jawaban
+    assert "retin" in jawaban.lower()

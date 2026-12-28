@@ -1,6 +1,7 @@
 """Chatbot SkinBalance: kode menentukan topik dan memilih data, LLM menyusun jawaban natural."""
 from __future__ import annotations
 
+import difflib
 import logging
 import re
 from dataclasses import dataclass, field
@@ -60,6 +61,23 @@ BELUM_ADA = (
     "Yang bisa aku bantu itu seputar perawatan kulit, pola makan, dan pola tidur."
 )
 
+# istilah penting yang sering salah ketik
+ISTILAH = (
+    "retinol", "niacinamide", "tretinoin", "adapalene", "isotretinoin", "hydroquinone",
+    "hyaluronic", "salicylic", "benzoyl", "peroxide", "ceramide", "sunscreen", "jerawat",
+)
+
+
+def koreksi_ketik(teks: str) -> str:
+    def ganti(m):
+        kata = m.group(0).lower()
+        mirip = difflib.get_close_matches(kata, ISTILAH, n=1, cutoff=0.8)
+        # selisih panjang dibatasi supaya kata berimbuhan ("jerawatan") tidak diubah
+        return mirip[0] if mirip and abs(len(mirip[0]) - len(kata)) <= 1 else m.group(0)
+
+    return re.sub(r"[A-Za-z]{6,}", ganti, teks)
+
+
 SAPAAN = re.compile(
     r"^\s*(halo+|hai+|hi+|hello|hey|p|permisi|assalamualaikum|(selamat )?(pagi|siang|sore|malam))"
     r"(\s+(kak|min|bot))?\s*[!.?]*\s*$",
@@ -96,6 +114,7 @@ class Agen:
         self.data = Pengetahuan()
 
     def jalankan(self, sesi, pertanyaan: str) -> HasilAgen:
+        pertanyaan = koreksi_ketik(pertanyaan)
         bahaya = deteksi_tanda_bahaya(pertanyaan)
         hasil = self._jawab(sesi, pertanyaan, bahaya)
         sesi.riwayat.append((pertanyaan[:400], hasil.jawaban[:1200]))
@@ -155,6 +174,9 @@ class Agen:
         # tanpa data dan tanpa daftar produk, LLM cenderung mengarang: jawab dari kode
         butuh_produk = a["intent"] == "produk" or bool(POLA_PRODUK.search(a["teks"]))
         if draf in (TIDAK_ADA, LUAR_TOPIK) and not butuh_produk:
+            if re.match(r"\s*(aku|saya|gue)\s+(lagi |sedang )?(hamil|menyusui)\W*$", pertanyaan, re.I):
+                return HasilAgen("Oke, aku catat ya. Saran perawatannya akan aku sesuaikan dengan kondisimu. "
+                                 "Mau tanya soal apa?")
             # "kenapa?" dan sejenisnya: jelaskan dari data jawaban sebelumnya
             if self.llm and sesi.draf_terakhir and (a["lanjutan"] or a["aspek"] == "alasan"):
                 draf = sesi.draf_terakhir

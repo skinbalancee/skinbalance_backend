@@ -25,12 +25,16 @@ def main():
     passages, mode = muat_passages(st.data_dir, sumber)
     llm = buat_llm(st)
     agen = Agen(llm, Retriever(passages), sumber, st.max_steps)
-    sesi = SessionStore(st.session_ttl_min).ambil(None)
+    store = SessionStore()
+    rooms = store.daftar_room("cli")
+    sesi = store.ambil(rooms[0]["session_id"] if rooms else None, "cli")  # lanjutkan room terakhir
     if args.scan:
         sesi.scan = ScanResult(**json.load(open(args.scan, encoding="utf-8")))
         print("Hasil scan dimuat:", [m.label for m in sesi.scan.masalah])
     print(f"Dataset: {mode} | LLM: {'aktif' if llm else 'TIDAK aktif (mode terbatas)'}")
-    print("Ketik pertanyaan. Perintah: 'profil', 'keluar'.\n")
+    print("Ketik pertanyaan. Perintah: 'profil', 'baru' (room baru), 'hapus' (hapus room), 'keluar'.\n")
+    for p in store.pesan(sesi.id, "cli") or []:
+        print(f"Anda: {p['pertanyaan']}\nSkinBalance: {p['jawaban']}\n")
     while True:
         q = input("Anda: ").strip()
         if not q:
@@ -40,7 +44,14 @@ def main():
         if q.lower() == "profil":
             print(sesi.profil or "(kosong)")
             continue
+        if q.lower() in {"baru", "hapus"}:
+            if q.lower() == "hapus":
+                store.hapus(sesi.id, "cli")
+            sesi = store.ambil(None, "cli")
+            print("Room baru dimulai.\n")
+            continue
         h = agen.jalankan(sesi, q)
+        store.simpan(sesi, q, h.jawaban)
         print(f"SkinBalance: {h.jawaban}\n")
 
 

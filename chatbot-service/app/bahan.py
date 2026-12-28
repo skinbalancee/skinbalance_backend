@@ -1,11 +1,12 @@
 """Rekomendasi bahan aktif dari data CELESTIA (frekuensi kemunculan, tanpa model ML)."""
 from __future__ import annotations
 
-import csv
 import re
 from collections import Counter
 from pathlib import Path
 from typing import List, Optional
+
+from . import db
 
 BERKAS = Path(__file__).resolve().parent.parent / "data" / "bahan_aktif.csv"
 
@@ -18,8 +19,7 @@ RETINOID = ("retinol", "retinal", "retinoid", "retinyl", "tretinoin", "adapalene
 
 
 def muat_baris() -> List[dict]:
-    with BERKAS.open(encoding="utf-8-sig", newline="") as f:
-        return list(csv.DictReader(f))
+    return db.baris(BERKAS.name, BERKAS.parent)
 
 
 def kelompok_umur(umur: int) -> str:

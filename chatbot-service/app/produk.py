@@ -1,10 +1,10 @@
 """Rekomendasi produk HANYA dari data/produk.csv (tanpa harga dan tautan)."""
 from __future__ import annotations
 
-import csv
 from pathlib import Path
 from typing import List, Optional, Tuple
 
+from . import db
 from .bahan import RETINOID
 
 BERKAS = Path(__file__).resolve().parent.parent / "data" / "produk.csv"
@@ -14,8 +14,7 @@ KULIT = {"normal": {"normal"}, "kering": {"kering"}, "berminyak": {"berminyak"},
 
 
 def muat_produk() -> List[dict]:
-    with BERKAS.open(encoding="utf-8-sig", newline="") as f:
-        return list(csv.DictReader(f))
+    return db.baris(BERKAS.name, BERKAS.parent)
 
 
 def cari_produk(masalah: str, jenis_kulit: str = "", jenis_produk: Optional[str] = None,
